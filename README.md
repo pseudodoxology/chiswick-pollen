@@ -1,4 +1,4 @@
-# Pollen essay engine
+# Chiswick Pollen
 
 A [Pollen](https://docs.racket-lang.org/pollen/) project for publishing
 scholarly essays and a blog as a static website, with PDFs and e-books built
