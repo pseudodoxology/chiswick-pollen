@@ -1,0 +1,45 @@
+/* The e-book's stylesheet (pollen.rkt, epub-bytes). Deliberately plain:
+   e-readers apply their own fonts, margins and night modes over a book's CSS,
+   so this sets only what the text needs to read as the web page does. No
+   colours, no font files: a book that fixes its colours fights the reader's
+   own night mode, and the reader chooses the face.
+
+   pandoc keeps classes on <div>s but not on <p>s, so render.rkt's
+   static-article wraps a classed paragraph in a <div> of that class:
+   the selectors below are ".byline p", not "p.byline". */
+
+body { font-family: serif; line-height: 1.45; }
+
+p { margin: 0; text-indent: 1.4em; text-align: justify; hyphens: auto; -epub-hyphens: auto; }
+h1 + p, h2 + p, h1 + div + p, blockquote + p, figure + p, .epigraph + p,
+div > p, li p, figcaption, .footnotes p { text-indent: 0; }
+
+h1 { font-weight: normal; text-align: center; margin: 1.5em 0 .5em; }
+h2 { font-weight: normal; text-align: center; font-size: 1.15em; margin: 2em 0 1em; }
+
+.byline p, .titlenote p, .entry-meta p { text-align: center; font-style: italic; margin: .3em 0; }
+.keywords p { text-align: center; font-size: .9em; margin: 1em 0; }
+.lede p { font-style: italic; margin: 1em 0; }
+
+blockquote { margin: 1em 1.5em; font-style: italic; }
+.epigraph { margin: 1.5em 0; }
+.attrib-line p { text-align: right; font-style: italic; margin: .3em 1.5em 1em 0; }
+
+.verse { margin: 1em 2em; font-style: italic; }
+
+.smallcaps { font-variant: small-caps; }
+
+figure { margin: 1.5em 0; text-align: center; }
+figure img { max-width: 100%; }
+figcaption { font-size: .9em; margin-top: .4em; }
+
+.bib-entry p { padding-left: 1.5em; text-indent: -1.5em; margin: .4em 0; text-align: left; }
+
+/* The note mark. pandoc writes it as a bare link and leaves raising it to
+   its own default stylesheet, which this one replaces. */
+a.footnote-ref { vertical-align: super; font-size: .72em; line-height: 0; text-decoration: none; }
+
+/* pandoc writes each note as an <aside>; readers that show the list form
+   get these. */
+.footnotes { font-size: .9em; }
+.footnotes p { text-align: left; }

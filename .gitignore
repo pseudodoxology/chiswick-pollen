@@ -1,0 +1,31 @@
+# Racket and Pollen caches
+compiled/
+xref/
+tests/xref/
+
+# Rendered output (the sources are the .pm, .pp and .p files)
+*.html
+*.epub
+*.pdf
+*.ltx
+*.aux
+*.log
+*.idx
+*.ind
+*.ilg
+*.out
+*.toc
+styles.css
+feed.xml
+sitemap.xml
+robots.txt
+works.bib
+tests/*.html
+
+# Python
+__pycache__/
+
+# Editors
+*~
+*.bak
+.DS_Store

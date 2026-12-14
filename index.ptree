@@ -1,0 +1,20 @@
+#lang pollen
+
+@; The site's pages, in order. Top-level pages make the navigation bar (except
+@; those with a nav-hide meta). Blog posts are nested under writing.html: the
+@; nesting is what makes a page a post. It gives a post its "Writing › Blog"
+@; breadcrumb and its previous/next links, and puts it in the Writing page's
+@; list. Order within the blog does not matter: posts are sorted by date.
+@;
+@; The nesting is written as quoted data, @'(writing.html …), because
+@; pollen.rkt turns off Pollen's habit of treating unknown names as tags.
+@; pollen.rkt puts this file on the cache watchlist, so editing it rebuilds
+@; every page.
+
+index.html
+@'(writing.html
+   on-footnotes.html
+   memory-and-record.html)
+the-apparatus.html
+site-index.html
+bibliography.html
