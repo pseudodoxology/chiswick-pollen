@@ -4,8 +4,7 @@
 ;;
 ;; The engine (pollen.rkt, lib/, the templates, the feed, the sitemap and the
 ;; tools) reads these values and never keeps its own copy of them: an address
-;; typed in two places is two addresses the first time the site moves. The
-;; build scripts ask Racket for the values they need (tools/config-value.rkt).
+;; typed in two places is two addresses the first time the site moves.
 ;;
 ;; Plain racket/base, no Pollen: pollen.rkt's setup submodule reads it too.
 
@@ -34,7 +33,7 @@
 ;; The first line of the public BibTeX download (works.bib.pp).
 (define bibtex-header "% Works cited on this site, as BibTeX.")
 
-;; Where `raco pollen publish .` and the build scripts put the finished site.
+;; Where `raco pollen publish .` and tools/build.rkt put the finished site.
 ;; A relative path is taken from the project folder. It must be outside the
 ;; project (Pollen refuses to publish into its own sources), so the default is
 ;; a folder beside it. The environment variable POLLEN_PUBLISH overrides it.

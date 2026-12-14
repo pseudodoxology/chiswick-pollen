@@ -6,7 +6,7 @@
   ;; in content:encoded (pollen.rkt's feed-html), so the essay can be read in
   ;; the feed reader. To add a post to the feed, give it a date meta.
   ;; Everything is one expression so that no stray newline lands before the
-  ;; XML declaration. tools/checksite.py parses the result as XML and checks
+  ;; XML declaration. tools/check.rkt parses the result as XML and checks
   ;; every item before a deploy.
   ;; Every page is read as HTML. Pollen loads a source once per build, under
   ;; whatever target is current at the first touch; rendering feed.xml makes

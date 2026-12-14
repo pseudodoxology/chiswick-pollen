@@ -1,6 +1,6 @@
 #lang pollen
 
-@; Fixture for tests/test-features.ps1: the page test-features cites into,
+@; Fixture for tests/test-features.rkt: the page test-features cites into,
 @; and which links back, so test-features gets a "Referred to in" entry.
 
 @define-meta[page-title]{Other fixture}

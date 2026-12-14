@@ -23,7 +23,7 @@
 ;; The price is LaTeX's: a reference to a page not yet built, or to a label
 ;; just added, resolves on the next run. The records are on the cache
 ;; watchlist (pollen.rkt), so when one changes every page is rebuilt on the
-;; next render, and deploy.ps1 renders twice. A record is rewritten only when
+;; next render, and tools/build.rkt renders twice. A record is rewritten only when
 ;; its content changes, so a second pass with nothing new is a no-op and the
 ;; build settles instead of chasing its own tail.
 
@@ -61,7 +61,7 @@
 ;; A record outlives its page: delete or rename a post and its record is still
 ;; in xref/. Only a record whose page still has a source counts, so a deleted
 ;; post's index entries and works leave the Index and the Bibliography, and a
-;; reference into it prints "??" (which tools/checksite.py fails) instead of
+;; reference into it prints "??" (which tools/check.rkt fails) instead of
 ;; linking to a page that is no longer built.
 (define source-suffixes '(".pm" ".pp" ".pmd" ".p"))
 (define (page-has-source? dir page)

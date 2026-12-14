@@ -22,9 +22,6 @@ robots.txt
 works.bib
 tests/*.html
 
-# Python
-__pycache__/
-
 # Editors
 *~
 *.bak

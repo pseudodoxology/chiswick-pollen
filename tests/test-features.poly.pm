@@ -1,6 +1,6 @@
 #lang pollen
 
-@; Fixture for tests/test-features.ps1 — every tag added on 24 Nov 2026:
+@; Fixture for tests/test-features.rkt — every tag added on 24 Nov 2026:
 @; labelled sections (and the contents list three of them bring), @fig,
 @; @idx, @xref to a note, a section and a figure, and @xref #:in another page.
 @; Not part of the site: omitted-path? skips tests/, and its records go to

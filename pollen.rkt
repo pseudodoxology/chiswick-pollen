@@ -31,13 +31,16 @@
          "lib/render.rkt"
          "lib/xrefdb.rkt"
          "lib/preamble.rkt"
+         "lib/typeset.rkt"
          "lib/components.rkt"
+         (only-in file/sha1 sha1)
+         (only-in pollen/render render-to-file-if-needed)
          "config.rkt")
 
-;; wrap-latex is passed through for the LaTeX and PDF templates. A template
-;; that required "lib/preamble.rkt" itself would look for it beside the page
-;; being built, so a page in a subfolder (tests/) could not build a PDF.
-(provide (all-defined-out) wrap-latex
+;; wrap-latex and typeset are passed through for the LaTeX and PDF templates.
+;; A template that required "lib/preamble.rkt" itself would look for it beside
+;; the page being built, so a page in a subfolder (tests/) could not build a PDF.
+(provide (all-defined-out) wrap-latex typeset
          ;; for the templates and the feed: the site's name, address, feed title
          (all-from-out "config.rkt")
          ;; for styles.css.pp, which sees what pollen.rkt provides
@@ -59,13 +62,28 @@
   (define poly-targets '(html ltx pdf epub))
   (define project-server-port 8088)
 
+  ;; Pollen draws every page through lib/renderer.rkt, which keeps one copy of
+  ;; pollen.rkt and each template loaded for the whole run instead of loading
+  ;; them afresh for every page (Pollen's `render` does that): the same output,
+  ;; several times faster.
+  ;;
+  ;; With it, the render cache is off: drawing a page from its compiled doc
+  ;; costs less than fetching the finished page back from Pollen's render
+  ;; cache (measured 14 Dec 2026: a whole pass of the site, rendered, 23 s;
+  ;; the same pass with every page from the cache, 44 s). And nothing is ever
+  ;; stale: the feed, the sitemap and the BibTeX file read other pages, which
+  ;; their own cache key cannot see. Compiled docs are still cached, keyed on
+  ;; the watchlist below; that is where the time goes.
+  (define-runtime-path renderer "lib/renderer.rkt")
+  (define external-renderer (list renderer 'render-page))
+  (define render-cache-active #f)
+
   ;; The cache keys a page on its source, its template and pollen.rkt, and on
   ;; nothing else unless told. Each file below changes pages without touching
   ;; any of those, so each would otherwise leave stale pages behind:
-  ;;   styles.css.pp  the stylesheet's source; the templates stamp the built
-  ;;                  styles.css's mtime into its link, so every page must be
-  ;;                  rebuilt when it changes (preproc sources build first, so
-  ;;                  the stamp is already the new one);
+  ;;   styles.css.pp  the stylesheet's source, and the two scripts: the
+  ;;   js/*.js        templates stamp a hash of each into its link (asset-url),
+  ;;                  so every page must be rebuilt when one changes;
   ;;   lib/components.rkt  the palette and the component machinery;
   ;;   index.ptree    the nav, the breadcrumbs, the previous/next links, the
   ;;                  Writing page's list, the feed and the sitemap all read it,
@@ -84,6 +102,7 @@
   (define-runtime-path lib-render "lib/render.rkt")
   (define-runtime-path lib-citeproc "lib/citeproc.rkt")
   (define-runtime-path lib-preamble "lib/preamble.rkt")
+  (define-runtime-path lib-typeset "lib/typeset.rkt")
   (define-runtime-path csl "lib/chicago-notes-bibliography-classic.csl")
   (define-runtime-path project-root ".")
   (define-runtime-path site-config "config.rkt")
@@ -96,7 +115,7 @@
   ;;                  essay's note 32 must be rebuilt when that note becomes 33.
   ;;                  Listed as the folder stands when a build starts; a page's
   ;;                  first record is picked up by the next build, which is why
-  ;;                  deploy.ps1 renders twice.
+  ;;                  tools/build.rkt renders twice.
   (define-runtime-path xref-folder "xref")
   (define xref-records
     (if (directory-exists? xref-folder)
@@ -105,7 +124,7 @@
           f)
         '()))
   (define cache-watchlist
-    (append (list stylesheet theme-js essay-js pagetree lib-render lib-citeproc lib-preamble
+    (append (list stylesheet theme-js essay-js pagetree renderer lib-render lib-citeproc lib-preamble lib-typeset
                   lib-xrefdb lib-epub-css lib-components csl bibliography site-config)
             xref-records))
 
@@ -122,9 +141,15 @@
   ;;                  template-essay.html.p to a stray template-essay.html);
   ;;   tests/ test-*  fixtures;
   ;;   lib/ tools/    code (Pollen already skips .rkt, but not .py or .csl);
-  ;;   config.rkt, README.md, TAGS.md, LICENSE, the .ltx intermediate,
-  ;;                  editor/backup leftovers, and git's files.
+  ;;   the bibliography  the working file every citation is read from, when it
+  ;;                  is inside the project: it may hold local file paths,
+  ;;                  abstracts and private notes (the public download is the
+  ;;                  .bib.pp's, through lib/bibtex.rkt);
+  ;;   dotfiles       git's files, editor and system state;
+  ;;   README.md, TAGS.md, LICENSE, the .ltx intermediate, and editor, backup
+  ;;                  and patch leftovers.
   ;; Pollen also hands this directories, sometimes with a trailing separator.
+  ;; tools/check.rkt fails a build that publishes any of these anyway.
   (define (omitted-path? path)
     (define name
       (let ([n (file-name-from-path path)])
@@ -132,11 +157,27 @@
             (path->string n)
             (let-values ([(base last must-be-dir?) (split-path path)])
               (if (path? last) (path->string last) "")))))
-    (or (for/or ([prefix (in-list '("template" "test-"))])
+    (or (for/or ([prefix (in-list '("template" "test-" "."))])
           (string-prefix? name prefix))
-        (and (member name '("tests" "lib" "tools" "xref" "README.md" "TAGS.md" "LICENSE" "__pycache__" ".git" ".gitignore" "compiled")) #t)
-        (for/or ([suffix (in-list '(".ltx" ".bak" "~" ".py"))])
-          (string-suffix? name suffix))))
+        (and (member name '("tests" "lib" "tools" "xref" "compiled" "README.md" "TAGS.md" "LICENSE" "__pycache__")) #t)
+        (for/or ([suffix (in-list '(".ltx" ".bak" "~" ".py" ".orig" ".rej"))])
+          (string-suffix? name suffix))
+        (bibliography-copy? path)))
+
+  ;; The bibliography's place in the project ("bibliography.bib"), or #f when
+  ;; it lives outside it. `raco pollen publish` copies the whole project and
+  ;; then asks about each path in the copy, so a path is matched on its tail:
+  ;; the folders and name the bibliography has inside the project.
+  (define bibliography-in-project
+    (let ([rel (find-relative-path (simplify-path (path->complete-path project-root)) bibliography)])
+      (and (not (member 'up (explode-path rel))) (explode-path rel))))
+  (define (bibliography-copy? path)
+    (and bibliography-in-project
+         (let ([parts (explode-path (simplify-path (path->complete-path path)))]
+               [n (length bibliography-in-project)])
+           (and (>= (length parts) n)
+                (equal? (map path->string (list-tail parts (- (length parts) n)))
+                        (map path->string bibliography-in-project))))))
 
   ;; decode-paragraphs wraps anything it does not know to be a block in <p>.
   ;; The essay's own structural tags have to be declared here or the title
@@ -914,7 +955,7 @@
 ;; Resolve: an @xref becomes its words ("note 32", "section II", "figure 1")
 ;; and, on the web, a link. A reference into another page that cannot be
 ;; resolved yet — that page not built, or the label new — prints "??", as
-;; LaTeX does, and is reported; tools/checksite.py fails a deploy that still
+;; LaTeX does, and is reported; tools/check.rkt fails a deploy that still
 ;; has one after the second render.
 (define (resolve-xref tx fmt source-path)
   (define label (attr-ref tx 'label))
@@ -1164,24 +1205,46 @@ CSS
        (for/or ([name (in-list (if (list? t) t (list t)))])
          (string-prefix? (format "~a" name) "template-essay.html"))))
 
-;; The downloads an essay offers, from its own template list: an e-book when
-;; it names template.epub, a PDF when it names template.pdf. Asked of the
-;; list, not of the folder, so a link cannot point at a file that is never
-;; built. For the View menu (template-essay.html.p).
-(define (download-links p)
+;; The books a page is also built as, from its own template list: an e-book
+;; when it names template.epub, a PDF when it names template.pdf, in that
+;; order. Asked of the list, not of the folder, so a link cannot point at a
+;; file that is never built, nor a file be built that nothing links to.
+(define (book-formats p)
   (define t (meta-of 'template p))
   (define names (map (lambda (x) (format "~a" x)) (cond [(list? t) t] [t (list t)] [else '()])))
-  (define base (regexp-replace #rx"\\.html$" (format "~a" p) ""))
+  (for/list ([ext (in-list '("epub" "pdf"))]
+             #:when (member (string-append "template." ext) names))
+    ext))
+
+(define (page-base p) (regexp-replace #rx"\\.html$" (format "~a" p) ""))
+
+;; The download links in the View menu (template-essay.html.p).
+(define (download-links p)
+  (define labels (hash "epub" "E-book (EPUB)" "pdf" "Print (PDF)"))
   (define links
-    (for/list ([kind (in-list '(("template.epub" "epub" "E-book (EPUB)")
-                                ("template.pdf" "pdf" "Print (PDF)")))]
-               #:when (member (car kind) names))
-      `(a ((href ,(string-append base "." (cadr kind))) (download "")) ,(caddr kind))))
+    (for/list ([ext (in-list (book-formats p))])
+      `(a ((href ,(string-append (page-base p) "." ext)) (download "")) ,(hash-ref labels ext))))
   (if (null? links)
       ""
       `(div ((class "controls-downloads"))
             (span ((class "controls-label")) "Download")
             ,@links)))
+
+;; Every book on the site, as (format . source): what tools/build.rkt asks
+;; Pollen to make, one `raco pollen render -t <format>` per format. One
+;; process per format because Pollen compiles a poly source once per process,
+;; under whichever target first asks for it, and gives that one doc to every
+;; target after: rendered in the same run as the web pages, a PDF would be
+;; handed the HTML. (So a pagetree of the books, rendered by a directory
+;; render with everything else, cannot work.)
+(define (book-builds)
+  (for*/list ([p (in-list (pagetree->list (site-pagetree)))]
+              [ext (in-list (book-formats p))])
+    (define source (string-append (page-base p) ".poly.pm"))
+    (unless (file-exists? (build-path (current-project-root) source))
+      (error 'book-builds "~a names template.~a, but only a poly source (~a) can have a second target"
+             p ext source))
+    (cons ext source)))
 
 (define-component downloads #:css
 #<<CSS
@@ -1211,16 +1274,19 @@ CSS
 ;; and the home page is the bare root.
 ;; ---------------------------------------------------------------------------
 
-;; A link to a stylesheet or script, stamped with the file's modification time
-;; ("styles.css?v=1795…"), so a browser that cached the old file fetches the
-;; new one after a rebuild instead of serving a stale copy.
-;; The stamp that counts is tools/stampassets.py's, which rewrites every
-;; "?v=" in the published pages to a hash of the published file; this one only
-;; keeps a local preview fresh. On a first build the stylesheet may not be
-;; rendered yet when a page is, so a missing file stamps 0 rather than failing.
+;; A link to a stylesheet or script, stamped with a hash of the file
+;; ("styles.css?v=63223d0524"), so a browser that cached the old file fetches
+;; the new one, and only when it has changed. A file Pollen makes (styles.css,
+;; from styles.css.pp) is brought up to date first: a directory render does
+;; not build the stylesheet before the pages, whatever its documentation says
+;; (checked 14 Dec 2026), so without this a page could be stamped with the
+;; stylesheet it replaces. The setup module's watchlist rebuilds every page
+;; when the stylesheet or a script changes; tools/check.rkt checks every stamp.
 (define (asset-url rel)
   (define f (build-path (current-project-root) rel))
-  (format "~a?v=~a" rel (if (file-exists? f) (file-or-directory-modify-seconds f) 0)))
+  (define source (get-source f))
+  (when source (render-to-file-if-needed source))
+  (format "~a?v=~a" rel (substring (call-with-input-file f sha1) 0 10)))
 
 (define (page-url p)
   (define name (format "~a" p))

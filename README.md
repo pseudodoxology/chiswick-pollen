@@ -38,9 +38,11 @@ the site's name and address are written once, in `config.rkt`.
 - [Racket](https://racket-lang.org) 8.9 or later, and Pollen:
   `raco pkg install pollen`
 - [pandoc](https://pandoc.org) 3 or later, for citations and e-books
-- A TeX distribution with `pdflatex` and `makeindex`, for PDFs (TeX Live or
-  MiKTeX); only if you build PDFs
-- Python 3, for the build's checks (`tools/*.py`)
+- A TeX distribution with `pdflatex`, `makeindex` and `bibtex` (TeX Live or
+  MiKTeX), for the PDFs and for checking the BibTeX download
+- Optional: `pdftotext` (Poppler), for the PDF checks in `tests/test-features.rkt`
+
+Everything else, the build and its checks included, is Racket.
 
 ## Getting started
 
@@ -48,27 +50,52 @@ the site's name and address are written once, in `config.rkt`.
 2. Build:
 
    ```sh
-   sh tools/build.sh                                   # macOS, Linux
-   powershell -ExecutionPolicy Bypass -File tools\build.ps1   # Windows
+   racket tools/build.rkt
    ```
 
-   The build runs the tests, renders every page twice (so cross-references
-   between pages settle), builds the e-books and PDFs, the feed, the sitemap
-   and the BibTeX download, publishes the site to `publish-folder` (beside the
-   project by default), and then checks it: every internal link and
-   `#fragment`, no unresolved references, a well-formed feed and sitemap, valid
-   e-books and PDFs, and valid BibTeX. Any failure stops the build.
+   The build runs the unit tests, renders the site twice with
+   `raco pollen render` (so cross-references between pages settle), publishes
+   it with `raco pollen publish` to `publish-folder` (beside the project by
+   default), and checks what was published (`tools/check.rkt`): no source file
+   got in; every internal link and `#fragment` lands; no unresolved reference;
+   every stylesheet and script stamp matches the published file; the feed,
+   sitemap, e-books and PDFs are sound; and the BibTeX download is valid BibTeX
+   with public fields only. Any failure stops the build.
 
-3. Preview the published folder through a local server, not by opening the
-   files (CSS masks, which draw the ornaments, do not load from `file://`):
+3. Upload the published folder to any static host.
 
-   ```sh
-   cd ../site-publish && python3 -m http.server 8000
-   ```
+While writing, `raco pollen start` serves the project with live rendering, at
+http://localhost:8088. Look at pages through it (or any local server), not by
+opening the files: the ornaments are CSS masks, which browsers do not load
+from `file://`.
 
-4. Upload the published folder to any static host.
+## How it uses Pollen
 
-While writing, `raco pollen start` serves the project with live rendering.
+The build is Pollen's own commands; the rest is Pollen's extension points.
+
+- **`raco pollen render` builds it.** A directory render builds every page in
+  `index.ptree`, the stylesheet, the feed, the sitemap and the BibTeX file.
+  The e-books and PDFs are `raco pollen render -t epub …` and `-t pdf …`, for
+  the sources `book-builds` (pollen.rkt) names from each page's `template`
+  list. Each format needs a run of its own: Pollen compiles a poly source once
+  per run, for whichever target asks first, and hands every later target that
+  same doc, so a PDF rendered in the web pages' run would get the HTML.
+- **A custom renderer.** `lib/renderer.rkt` is set as
+  `setup:external-renderer`. Pollen's own `render` builds every page in a
+  fresh namespace, loading `pollen.rkt`, its libraries and the template again
+  each time; this keeps them loaded for the whole run. The output is the same,
+  byte for byte, and comes back as bytes with LF line ends, so a site built on
+  Windows is identical to one built on Linux.
+- **No render cache.** With the custom renderer, drawing a page from its
+  compiled doc is quicker than fetching it from Pollen's render cache, so the
+  render cache is off (`render-cache-active`), and the feed, sitemap and BibTeX
+  file, which read other pages, can never be stale. Compiled docs are still
+  cached, keyed on the files in the setup module's `cache-watchlist`.
+- **The PDF is a template.** `template.pdf.p` is one line: the LaTeX the `.ltx`
+  target makes, typeset by `lib/typeset.rkt` (pdflatex, makeindex, pdflatex).
+- **Asset stamps.** Stylesheet and script links carry a hash of the file
+  (`asset-url`), which first asks Pollen to bring `styles.css` up to date: a
+  directory render does not build the stylesheet before the pages.
 
 ## Writing
 
@@ -107,22 +134,26 @@ As @xref["fn:claim"] says, @idx["Grafton, Anthony"]{Grafton} …
 | `lib/bibtex.rkt` | The public BibTeX export |
 | `lib/components.rkt` | Lets an element's CSS sit beside the code that draws it |
 | `lib/preamble.rkt` | The LaTeX preamble for PDFs |
+| `lib/typeset.rkt` | LaTeX to PDF |
+| `lib/renderer.rkt` | Pollen's custom renderer |
 | `styles.css.pp` | The stylesheet |
 | `js/essay.js`, `js/theme.js` | Note modes, notes search, light/dark |
 | `template*.p` | Page, essay, LaTeX, PDF and EPUB templates |
+| `index.ptree` | Every page, and the navigation |
 | `feed.xml.pp`, `sitemap.xml.pp`, `works.bib.pp`, `robots.txt.pp` | Generated files |
-| `tools/` | Build scripts and the checks they run |
-| `tests/` | Regression fixtures: `tests/test-features.ps1`, `tests/test-bibnote.ps1` |
+| `tools/build.rkt`, `tools/check.rkt` | The build, and the checks it runs on what it published |
+| `tests/` | Regression tests on fixture pages |
 
 ## Tests
 
 ```sh
-raco test pollen.rkt lib/
+raco test pollen.rkt lib     # unit tests; the build runs these first
+raco test tests              # fixture pages rendered from a clean cache: slower
 ```
 
-runs the unit tests (the build does this first). The two PowerShell scripts in
-`tests/` render fixture pages from a clean cache and check the HTML, PDF and
-EPUB they produce.
+`tests/test-features.rkt` checks sections, figures, the index, every kind of
+cross-reference and the e-book; `tests/test-bibnote.rkt` checks the note on
+sources.
 
 ## Notes and caveats
 

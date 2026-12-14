@@ -1,6 +1,6 @@
 #lang pollen
 
-@; Fixture for tools/test-bibnote.ps1. Not part of the site — pollen.rkt's
+@; Fixture for tests/test-bibnote.rkt. Not part of the site — pollen.rkt's
 @; omitted-path? skips anything beginning "test-".
 @;
 @; It exercises the three things @bibnote has to get right:

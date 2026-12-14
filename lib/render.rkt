@@ -638,7 +638,7 @@ CSS
 (define-component cross-references #:css
 #<<CSS
 /* @xref: an ordinary link in running text. One that could not be resolved
-   prints "??" and is flagged, as LaTeX does; checksite.py refuses to deploy
+   prints "??" and is flagged, as LaTeX does; tools/check.rkt refuses to deploy
    a page that still has one. */
 a.xref { color: inherit; text-decoration-color: var(--accent); text-underline-offset: 2px; }
 .xref-unresolved { color: var(--accent); font-weight: 700; outline: 1px dashed var(--accent); }

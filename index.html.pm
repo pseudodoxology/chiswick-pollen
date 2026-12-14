@@ -8,7 +8,7 @@
 
 This is the example site that comes with the engine. Replace this page with
 your own, set your name and address in @i{config.rkt}, and build with
-@i{tools/build.ps1} or @i{tools/build.sh}.
+@i{racket tools/build.rkt}.
 
 @heading{What is here}
 
