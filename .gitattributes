@@ -2,3 +2,9 @@
 *.png binary
 *.jpg binary
 *.ps1 text eol=crlf
+
+# GitHub language statistics: Pollen sources are Racket
+*.pm linguist-language=Racket
+*.pp linguist-language=Racket
+*.p linguist-language=Racket
+*.ptree linguist-language=Racket
